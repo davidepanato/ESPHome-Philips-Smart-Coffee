@@ -16,7 +16,22 @@ namespace esphome
 
             void Power::loop()
             {
-                if (should_power_trip_ && millis() - last_power_trip_ > power_trip_delay_ + POWER_TRIP_RETRY_DELAY)
+                // Second half of a power trip: restore the pin after the trip delay (non-blocking)
+                if (tripping_)
+                {
+                    if (millis() - trip_start_ >= power_trip_delay_)
+                    {
+                        power_pin_->digital_write(*initial_state_);
+                        tripping_ = false;
+                        last_power_trip_ = millis();
+                        power_trip_count_++;
+                    }
+                    return;
+                }
+
+                // Only trip once the queued power messages have actually been sent
+                if (should_power_trip_ && !mainboard_uart_->pending() &&
+                    millis() - last_power_trip_ > power_trip_delay_ + POWER_TRIP_RETRY_DELAY)
                 {
                     if (power_trip_count_ >= MAX_POWER_TRIP_COUNT)
                     {
@@ -25,13 +40,10 @@ namespace esphome
                         return;
                     }
 
-                    // Perform power trip (invert state twice)
+                    // Perform power trip (invert state, restored after power_trip_delay_)
                     power_pin_->digital_write(!(*initial_state_));
-                    delay(power_trip_delay_);
-                    power_pin_->digital_write(*initial_state_);
-
-                    last_power_trip_ = millis();
-                    power_trip_count_++;
+                    trip_start_ = millis();
+                    tripping_ = true;
                 }
             }
 
@@ -56,8 +68,6 @@ namespace esphome
                         for (unsigned int i = 0; i <= power_message_repetitions_; i++)
                             mainboard_uart_->write_array(command_power_without_cleaning);
                     }
-
-                    mainboard_uart_->flush();
 
                     // Perform power trip in component loop
                     should_power_trip_ = true;

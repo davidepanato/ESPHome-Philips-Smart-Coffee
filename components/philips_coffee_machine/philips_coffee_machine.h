@@ -3,6 +3,7 @@
 #include "esphome/core/component.h"
 #include "esphome/components/uart/uart.h"
 #include "commands.h"
+#include "tx_queue.h"
 #ifdef USE_SWITCH
 #include "switch/power.h"
 #endif
@@ -55,6 +56,7 @@ namespace esphome
             void register_mainboard_uart(uart::UARTComponent *uart)
             {
                 mainboard_uart_ = uart::UARTDevice(uart);
+                tx_queue_.set_uart(&mainboard_uart_);
             };
 
             /**
@@ -104,7 +106,7 @@ namespace esphome
              */
             void register_power_switch(philips_power_switch::Power *power_switch)
             {
-                power_switch->set_mainboard_uart(&mainboard_uart_);
+                power_switch->set_mainboard_uart(&tx_queue_);
                 power_switch->set_power_pin(power_pin_);
                 power_switch->set_power_trip_delay(power_trip_delay_);
                 power_switch->set_power_message_repetitions(power_message_repetitions_);
@@ -122,7 +124,7 @@ namespace esphome
              */
             void add_action_button(philips_action_button::ActionButton *action_button)
             {
-                action_button->set_uart_device(&mainboard_uart_);
+                action_button->set_uart_device(&tx_queue_);
                 action_buttons_.push_back(action_button);
             }
 #endif
@@ -144,7 +146,7 @@ namespace esphome
              */
             void add_beverage_setting(philips_beverage_setting::BeverageSetting *beverage_setting)
             {
-                beverage_setting->set_uart_device(&mainboard_uart_);
+                beverage_setting->set_uart_device(&tx_queue_);
                 beverage_settings_.push_back(beverage_setting);
             }
 
@@ -154,6 +156,23 @@ namespace esphome
         private:
             uint32_t last_message_from_mainboard_time_ = 0;
             uint32_t last_message_from_display_time_ = 0;
+
+            /// @brief queue for messages injected towards the mainboard (sent only while the display is silent)
+            TxQueue tx_queue_;
+
+            /// @brief frame currently being assembled from the mainboard stream (observation only)
+            uint8_t frame_[19];
+            size_t frame_len_ = 0;
+            uint32_t last_mainboard_byte_time_ = 0;
+
+            /// @brief diagnostics, logged periodically when something unexpected was seen
+            uint32_t bad_frames_ = 0;
+            uint32_t resync_bytes_ = 0;
+            uint32_t partial_frames_ = 0;
+            uint32_t stats_logged_at_ = 0;
+
+            void process_mainboard_byte_(uint8_t byte);
+            void process_frame_();
 
             /// @brief reference to uart connected to the display unit
             uart::UARTDevice display_uart_;

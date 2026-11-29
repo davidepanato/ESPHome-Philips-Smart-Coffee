@@ -2,7 +2,6 @@
 #include "philips_coffee_machine.h"
 
 #define MAINBOARD_BUFFER_SIZE size_t(19)
-#define DISPLAY_BUFFER_SIZE size_t(12)
 
 namespace esphome
 {
@@ -20,14 +19,16 @@ namespace esphome
 
         void PhilipsCoffeeMachine::loop()
         {
-            uint8_t display_buffer[DISPLAY_BUFFER_SIZE];
-            uint8_t mainboard_buffer[MAINBOARD_BUFFER_SIZE];
+            uint8_t buffer[64];
+            const uint32_t now = millis();
 
-            // Pipe display to mainboard
-            if (display_uart_.available())
+            // Pipe display to mainboard (byte-exact; only bytes that were really read are forwarded)
+            int available = display_uart_.available();
+            while (available > 0)
             {
-                uint8_t size = std::min(size_t(display_uart_.available()), DISPLAY_BUFFER_SIZE);
-                display_uart_.read_array(display_buffer, size);
+                size_t size = std::min(size_t(available), sizeof(buffer));
+                if (!display_uart_.read_array(buffer, size))
+                    break;
 
                 // Check if a action button is currently performing a long press
                 bool long_pressing = false;
@@ -44,55 +45,43 @@ namespace esphome
 
                 // Drop messages if button long-press is currently injecting messages
                 if (!long_pressing)
-                    mainboard_uart_.write_array(display_buffer, size);
+                    mainboard_uart_.write_array(buffer, size);
                 last_message_from_display_time_ = millis();
+                available = display_uart_.available();
             }
 
-            // Read and forward until valid start bytes have been received
-            while (mainboard_uart_.available())
+            // Pipe mainboard to display (byte-exact) while following the frame structure on the side.
+            // Nothing is ever written to the display that was not read from the mainboard.
+            if (frame_len_ > 0 && now - last_mainboard_byte_time_ > 20)
             {
-                mainboard_buffer[0] = mainboard_uart_.read();
-                display_uart_.write(mainboard_buffer[0]);
-                if (mainboard_buffer[0] == message_header[0])
-                {
-                    mainboard_buffer[1] = mainboard_uart_.read();
-                    display_uart_.write(mainboard_buffer[1]);
-                    if (mainboard_buffer[1] == message_header[1])
-                    {
-                        break;
-                    }
-                }
+                // A frame stopped half way: drop it instead of gluing it to the next one
+                partial_frames_++;
+                frame_len_ = 0;
+            }
+            available = mainboard_uart_.available();
+            while (available > 0)
+            {
+                size_t size = std::min(size_t(available), sizeof(buffer));
+                if (!mainboard_uart_.read_array(buffer, size))
+                    break;
+                display_uart_.write_array(buffer, size);
+                last_mainboard_byte_time_ = millis();
+                for (size_t i = 0; i < size; i++)
+                    process_mainboard_byte_(buffer[i]);
+                available = mainboard_uart_.available();
             }
 
-            // Pipe to display
-            if (mainboard_uart_.available())
+            // Send injected messages (buttons, power) only while the display is silent
+            tx_queue_.process(millis() - last_message_from_display_time_ > 3);
+
+            // Report anything unexpected at most once per minute
+            if (millis() - stats_logged_at_ > 60000)
             {
-                uint8_t size = std::min(size_t(mainboard_uart_.available()), MAINBOARD_BUFFER_SIZE - 2);
-                mainboard_uart_.read_array(mainboard_buffer + 2, size);
-
-                display_uart_.write_array(mainboard_buffer + 2, size);
-
-                if (size >= MAINBOARD_BUFFER_SIZE - 2)
-                {
-                    // Only process messages starting with start bytes and carrying a valid checksum
-                    if (mainboard_buffer[0] == message_header[0] &&
-                        mainboard_buffer[1] == message_header[1] &&
-                        verify_checksum(mainboard_buffer, MAINBOARD_BUFFER_SIZE))
-                    {
-                        last_message_from_mainboard_time_ = millis();
-#ifdef USE_TEXT_SENSOR
-                        // Update status sensors
-                        for (philips_status_sensor::StatusSensor *status_sensor : status_sensors_)
-                            status_sensor->update_status(mainboard_buffer);
-
-#ifdef USE_NUMBER
-                        // Update beverage settings
-                        for (philips_beverage_setting::BeverageSetting *beverage_setting : beverage_settings_)
-                            beverage_setting->update_status(mainboard_buffer);
-#endif
-#endif
-                    }
-                }
+                stats_logged_at_ = millis();
+                if (bad_frames_ || resync_bytes_ || partial_frames_ || tx_queue_.dropped())
+                    ESP_LOGW(TAG, "Bridge stats: bad_checksum=%u resync_bytes=%u partial_frames=%u tx_dropped=%u",
+                             (unsigned)bad_frames_, (unsigned)resync_bytes_, (unsigned)partial_frames_,
+                             (unsigned)tx_queue_.dropped());
             }
 
             // Publish power state if required as long as the display is requesting messages
@@ -119,8 +108,55 @@ namespace esphome
 #endif
             }
 
-            display_uart_.flush();
-            mainboard_uart_.flush();
+        }
+
+        void PhilipsCoffeeMachine::process_mainboard_byte_(uint8_t byte)
+        {
+            if (frame_len_ == 0)
+            {
+                if (byte == message_header[0])
+                    frame_[frame_len_++] = byte;
+                else
+                    resync_bytes_++;
+                return;
+            }
+            if (frame_len_ == 1 && byte != message_header[1])
+            {
+                // Not a header: this byte may itself start a header
+                resync_bytes_++;
+                frame_len_ = 0;
+                if (byte == message_header[0])
+                    frame_[frame_len_++] = byte;
+                return;
+            }
+            frame_[frame_len_++] = byte;
+            if (frame_len_ == MAINBOARD_BUFFER_SIZE)
+            {
+                process_frame_();
+                frame_len_ = 0;
+            }
+        }
+
+        void PhilipsCoffeeMachine::process_frame_()
+        {
+            // Only process messages carrying a valid checksum
+            if (!verify_checksum(frame_, MAINBOARD_BUFFER_SIZE))
+            {
+                bad_frames_++;
+                return;
+            }
+            last_message_from_mainboard_time_ = millis();
+#ifdef USE_TEXT_SENSOR
+            // Update status sensors
+            for (philips_status_sensor::StatusSensor *status_sensor : status_sensors_)
+                status_sensor->update_status(frame_);
+
+#ifdef USE_NUMBER
+            // Update beverage settings
+            for (philips_beverage_setting::BeverageSetting *beverage_setting : beverage_settings_)
+                beverage_setting->update_status(frame_);
+#endif
+#endif
         }
 
         void PhilipsCoffeeMachine::dump_config()

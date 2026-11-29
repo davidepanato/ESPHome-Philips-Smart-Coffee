@@ -4,6 +4,7 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/uart/uart.h"
 #include "../commands.h"
+#include "../tx_queue.h"
 
 #define MESSAGE_REPETITIONS 5
 #define POWER_TRIP_RETRY_DELAY 500
@@ -40,7 +41,7 @@ namespace esphome
                  *
                  * @param uart uart reference
                  */
-                void set_mainboard_uart(uart::UARTDevice *uart)
+                void set_mainboard_uart(TxQueue *uart)
                 {
                     mainboard_uart_ = uart;
                 }
@@ -99,7 +100,7 @@ namespace esphome
 
             private:
                 /// @brief Reference to uart which is connected to the mainboard
-                uart::UARTDevice *mainboard_uart_;
+                TxQueue *mainboard_uart_;
                 /// @brief power pin which is used for display power
                 GPIOPin *power_pin_;
                 /// @brief True if the coffee machine is supposed to clean
@@ -108,6 +109,10 @@ namespace esphome
                 uint32_t power_trip_delay_ = 500;
                 /// @brief Determines wether a power trip should be performed
                 bool should_power_trip_ = false;
+                /// @brief True while the power pin is held in its tripped state
+                bool tripping_ = false;
+                /// @brief Time at which the current trip started
+                uint32_t trip_start_ = 0;
                 /// @brief Time of last power trip
                 uint32_t last_power_trip_ = 0;
                 /// @brief nr of power performed power trips

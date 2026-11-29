@@ -4,6 +4,7 @@
 #include "esphome/components/button/button.h"
 #include "esphome/components/uart/uart.h"
 #include "../commands.h"
+#include "../tx_queue.h"
 
 #define MESSAGE_REPETITIONS 5
 #define BUTTON_SEQUENCE_DELAY 100
@@ -70,7 +71,7 @@ namespace esphome
                  *
                  * @param uart uart connected to mainboard
                  */
-                void set_uart_device(uart::UARTDevice *uart)
+                void set_uart_device(TxQueue *uart)
                 {
                     mainboard_uart_ = uart;
                 };
@@ -118,7 +119,7 @@ namespace esphome
                 /// @brief Action used by this Button
                 Action action_;
                 /// @brief reference to uart connected to mainboard
-                uart::UARTDevice *mainboard_uart_;
+                TxQueue *mainboard_uart_;
                 /// @brief time in ms for how long the button should be pressed.
                 bool should_long_press_ = false;
                 /// @brief true if the component is currently performing a long press

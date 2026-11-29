@@ -5,6 +5,7 @@
 #include "esphome/components/uart/uart.h"
 #include "../text_sensor/status_sensor.h"
 #include "../commands.h"
+#include "../tx_queue.h"
 
 #define MESSAGE_REPETITIONS 5
 #define SETTINGS_BUTTON_SEQUENCE_DELAY 500
@@ -87,7 +88,7 @@ namespace esphome
                  *
                  * @param uart uart connected to mainboard
                  */
-                void set_uart_device(uart::UARTDevice *uart)
+                void set_uart_device(TxQueue *uart)
                 {
                     mainboard_uart_ = uart;
                 };
@@ -122,7 +123,7 @@ namespace esphome
                 Source source_;
 
                 /// @brief reference to uart connected to mainboard
-                uart::UARTDevice *mainboard_uart_;
+                TxQueue *mainboard_uart_;
 
                 /// @brief User selected target amount
                 int8_t target_amount_ = -1;

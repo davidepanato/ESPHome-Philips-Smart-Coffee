@@ -65,7 +65,7 @@ namespace esphome
                     if (action == SELECT_COFFEE)
                         return;
 
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 
@@ -75,7 +75,7 @@ namespace esphome
                     write_array(command_press_2);
                     if (action == SELECT_ESPRESSO)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 
@@ -85,7 +85,7 @@ namespace esphome
                     write_array(command_press_3);
                     if (action == SELECT_HOT_WATER)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 
@@ -96,7 +96,7 @@ namespace esphome
                     write_array(command_press_4);
                     if (action == SELECT_STEAM)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 #endif
@@ -107,7 +107,7 @@ namespace esphome
                     write_array(command_press_4);
                     if (action == SELECT_CAPPUCCINO)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 #endif
@@ -118,7 +118,7 @@ namespace esphome
                     write_array(command_press_4);
                     if (action == SELECT_LATTE)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 
@@ -128,7 +128,7 @@ namespace esphome
                     write_array(command_press_5);
                     if (action == SELECT_AMERICANO)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 
@@ -138,7 +138,7 @@ namespace esphome
                     write_array(command_press_6);
                     if (action == SELECT_CAPPUCCINO)
                         return;
-                    delay(BUTTON_SEQUENCE_DELAY);
+                    mainboard_uart_->pause(BUTTON_SEQUENCE_DELAY);
                     action = PLAY_PAUSE;
                 }
 #endif
