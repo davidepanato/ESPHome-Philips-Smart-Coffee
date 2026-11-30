@@ -46,6 +46,9 @@ namespace esphome
                 // Drop messages if button long-press is currently injecting messages
                 if (!long_pressing)
                     mainboard_uart_.write_array(buffer, size);
+                if (millis() - last_message_from_display_time_ > 2000)
+                    ESP_LOGI(TAG, "Display traffic resumed (%u bytes after %ums of silence)", (unsigned)size,
+                             (unsigned)(millis() - last_message_from_display_time_));
                 last_message_from_display_time_ = millis();
                 available = display_uart_.available();
             }
@@ -145,6 +148,8 @@ namespace esphome
                 bad_frames_++;
                 return;
             }
+            if (millis() - last_message_from_mainboard_time_ > 2000)
+                ESP_LOGI(TAG, "Valid mainboard frame after %ums of silence", (unsigned)(millis() - last_message_from_mainboard_time_));
             last_message_from_mainboard_time_ = millis();
 #ifdef USE_TEXT_SENSOR
             // Update status sensors

@@ -109,6 +109,8 @@ namespace esphome
                 uint32_t power_trip_delay_ = 500;
                 /// @brief Determines wether a power trip should be performed
                 bool should_power_trip_ = false;
+                /// @brief Time of the last write_state call (diagnostics)
+                uint32_t write_state_at_ = 0;
                 /// @brief True while the power pin is held in its tripped state
                 bool tripping_ = false;
                 /// @brief Time at which the current trip started

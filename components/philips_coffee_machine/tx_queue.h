@@ -3,6 +3,7 @@
 #include <deque>
 #include <vector>
 #include "esphome/core/hal.h"
+#include "esphome/core/log.h"
 #include "esphome/components/uart/uart.h"
 
 namespace esphome
@@ -61,6 +62,8 @@ namespace esphome
                 return !items_.empty() || (last_tx_ != 0 && millis() - last_tx_ < 10);
             }
 
+            size_t size() const { return items_.size(); }
+
             uint32_t dropped() const { return dropped_; }
 
             /// @brief Sends queued messages if the bus is quiet. Call once per loop iteration.
@@ -91,10 +94,18 @@ namespace esphome
                         return;
 
                     uart_->write_array(item.data);
+                    if (!first_logged_ && item.data.size() > 7)
+                    {
+                        first_logged_ = true;
+                        ESP_LOGD("tx_queue", "tx frame (byte2=0x%02X, waited %ums, bus_quiet=%d, %u queued)", item.data[2],
+                                 (unsigned)(now - item.queued_at), (int)bus_quiet, (unsigned)items_.size());
+                    }
                     last_tx_ = now;
                     items_.pop_front();
                     sent++;
                 }
+                if (items_.empty())
+                    first_logged_ = false;
             }
 
         private:
@@ -111,6 +122,7 @@ namespace esphome
             uint32_t pause_until_ = 0;
             uint32_t last_tx_ = 0;
             uint32_t dropped_ = 0;
+            bool first_logged_ = false;
         };
 
     } // namespace philips_coffee_machine
